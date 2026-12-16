@@ -129,9 +129,10 @@ add_subdirectory(child)
 声明只记录来源，不下载或构建。子工程可提供独立构建时的默认来源，并声明兼容范围。
 
 ```cmake
-caors_add_dependency(example
+caors_declare_dependency(example DEFAULTS
   VERSION 2.0.0 VERSION_RANGE "2.0...<3.0"
-  URL "${child_url}" SHA256 "${child_sha256}"
+  URL "${child_url}" SHA256 "${child_sha256}")
+caors_add_dependency(example
   OPTIONS EXAMPLE_TESTS OFF)
 caors_resolve_dependency(example PREFIX chosen)
 message(STATUS "example ${chosen_VERSION} from ${chosen_URL} (${chosen_SHA256})")
@@ -145,8 +146,11 @@ caors_cache_source(src NAME example VERSION_RANGE "2.0...<3.0"
   ROOT "${cache_root}" OFFLINE ON TIMEOUT 30 MARKER include/example.h)
 ```
 
+- 普通精确声明锁定全局来源。`DEFAULTS` 或带 `VERSION_RANGE` 的声明仅在目录树内提供默认来源，
+  先检查自身语法和摘要，实际解析时才与全局锁定版本比对。未启用的工具不会锁定版本。
+  精确默认值可写成 `caors_declare_dependency(example DEFAULTS VERSION 2.0 URL ... SHA256 ...)`。
 - `caors_resolve_dependency`、`caors_cache_source`、`caors_add_dependency` 使用同一选择规则。
-  首次声明或带版本的解析固定来源，直至本次 CMake 配置结束。没有可用来源时需提供 URL 和 SHA256。
+  首次全局锁定或带版本的解析固定来源，直至本次 CMake 配置结束。没有可用来源时需提供 URL 和 SHA256。
 - 版本由一至四段数字组成。单独指定 `VERSION` 默认精确匹配，可显式写 `EXACT`。
   `VERSION_RANGE` 与 `EXACT` 互斥。`2.0...2.1` 包含两端，`2.0...<2.1` 不含上限。
   默认版本与选中版本都须满足范围。范围不能用来自动搜索或下载最高版本。

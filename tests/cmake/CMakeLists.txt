@@ -47,6 +47,7 @@ add_test(NAME caors.cmake.cache_cli
 
 foreach(case IN ITEMS web_shared unknown_target mixed_sources
                       dependency_sha dependency_options dependency_odd dependency_duplicate
+                      fallback_exact fallback_range fallback_digest
                       policy_defaults_only policy_relative policy_boolean policy_timeout policy_empty policy_offline policy_raw
                       range_upper range_lower version_exact version_digest version_late version_missing)
   add_test(NAME caors.cmake.reject_${case}

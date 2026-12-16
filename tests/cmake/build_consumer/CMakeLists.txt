@@ -112,6 +112,8 @@ endif()
 # 同一子目录模拟独立使用和父工程锁定两种情况。缓存中只提供应选中的归档。
 caors_declare_dependency(shared_demo VERSION 2.1.0 URL invalid://parent SHA256 "${sha}")
 caors_declare_dependency(unused VERSION 1.0 URL invalid://unused SHA256 "${sha}")
+# 此范围与全局锁定不兼容，但未使用时不应触发冲突或拉取。
+caors_declare_dependency(unused VERSION 2.0 VERSION_RANGE "2.0...<3" URL invalid://child SHA256 "${sha}")
 foreach(package IN ITEMS standalone_demo shared_demo)
   file(COPY_FILE "${root}/local.tar.gz" "${root}/archives/${package}-${sha}.tar.gz")
   add_subdirectory(child "${package}")

@@ -6,16 +6,6 @@
 include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/caors_dependency_resolution.cmake")
 
-# 目录属性由当前目录及后代可见，脚本模式只有一个目录且不支持 define_property。
-function(_caors_inherit_property key)
-  if(NOT CMAKE_SCRIPT_MODE_FILE)
-    get_property(known DIRECTORY PROPERTY "${key}" DEFINED)
-    if(NOT known)
-      define_property(DIRECTORY PROPERTY "${key}" INHERITED)
-    endif()
-  endif()
-endfunction()
-
 # 普通调用逐项设置全局策略。DEFAULTS 仅补充本目录树尚未指定的缺省值。
 function(caors_configure_dependencies)
   cmake_parse_arguments(PARSE_ARGV 0 policy "DEFAULTS" "ROOT;OFFLINE;TIMEOUT" "")
