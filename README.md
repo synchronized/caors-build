@@ -1,1 +1,186 @@
 # caors-build
+
+面向 CMake 3.23 及以上的纯 CMake 工具包。可独立管理项目依赖、探测工具链和平台、配置目标警告、消毒器和测试。
+无需 CAORS Runtime、GLM 或预装 C/C++ 编译器。版本见[版本文件](cmake/caors_build_version.cmake)，采用 [MIT 许可](LICENSE)。
+
+## 快速开始
+
+```sh
+cmake -S . -B build/test -G Ninja
+ctest --test-dir build/test --output-on-failure
+cmake --install build/test --prefix build/tools
+```
+
+宿主通过 `CMAKE_PREFIX_PATH` 提供安装前缀，或从固定版本源码直接加载。两者选其一。
+同一 CMake 配置中重复加载须使用同一来源和版本。
+
+```cmake
+find_package(CaorsBuild 0.1 CONFIG REQUIRED)
+caors_detect_platform(PREFIX target)
+# 启用 CXX 后
+caors_detect_compiler(PREFIX compiler LANGUAGE CXX)
+caors_resolve_linkage(OUT_VAR mode REQUEST AUTO)
+```
+
+平台输出为 `target_SYSTEM`、`target_ARCH`、`target_HOST_SYSTEM` 和 `target_HOST_ARCH`。
+编译器输出为 `compiler_ID`、`compiler_VERSION` 和 `compiler_FRONTEND_VARIANT`。
+[工具链测试](tests/cmake/toolchain_consumer/CMakeLists.txt)演示目标警告和插桩。
+测试属性助手通过 `include("${CaorsBuild_DIR}/caors_testing.cmake")` 按需加载。
+
+## 首次构建
+
+父工程先用 CMake 自带的 FetchContent 获取本工具。下例的 URL 和 SHA-256 来自宿主固定的源码清单。
+离线时将 URL 指向已准备好的本地归档，并保留同一摘要。入口须在宿主目录作用域加载。
+后续依赖全部使用本工具，包括支持外部 CaorsBuild 的 caors-core。
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(caors_build URL "${build_url}" URL_HASH "SHA256=${build_sha256}")
+FetchContent_MakeAvailable(caors_build)
+include("${caors_build_SOURCE_DIR}/cmake/CaorsBuild.cmake")
+
+caors_configure_dependencies(ROOT "${CMAKE_SOURCE_DIR}/vendor/cache" OFFLINE OFF TIMEOUT 300)
+caors_declare_dependency(caors VERSION "${core_version}" URL "${core_url}" SHA256 "${core_sha256}")
+caors_add_dependency(caors OPTIONS CAORS_BUILD_TESTING OFF CAORS_BUILD_EXAMPLES OFF)
+```
+
+宿主应启用被引入工程需要的语言。需要安装子工程时，使用 `caors_cache_source` 后自行调用
+`add_subdirectory`，因为 `caors_add_dependency` 默认使用 `EXCLUDE_FROM_ALL`。
+只有归档中唯一根目录下的源码会被使用。锁定依赖必须来自可信来源，解压后的共享目录按只读使用。
+
+## 独立构建模块
+
+宿主可通过源码入口 `cmake/CaorsBuild.cmake` 或 `find_package(CaorsBuild CONFIG REQUIRED)`
+加载 `caors_cache_source`。加载本身不会启用编译器。
+底层入口要求绝对缓存根、离线策略和非负整数锁超时均有明确值，可通过下文的全局配置提供。输出变量接收只读源码目录。
+
+```cmake
+caors_cache_source(dependency_source
+  NAME "${name}" URL "${url}" SHA256 "${sha256}" MARKER "${entry}"
+  ROOT "${cache_root}" OFFLINE ON TIMEOUT 30)
+```
+
+可选的 `CACHE_NAME` 仅改变缓存路径和锁使用的名称，默认与 `NAME` 相同。
+例如下游工程可按 `NAME Catch2` 选择版本，使用 `CACHE_NAME catch2` 复用已有小写归档。
+
+缓存命中时核对完成标记和入口文件。严格验收如需重新解包，应另选干净缓存根并提供已校验的归档。
+可参考[独立消费测试](tests/cmake/build_consumer/CMakeLists.txt)。
+
+## 子工程默认值和命令行选项
+
+```cmake
+caors_configure_dependencies(DEFAULTS
+  ROOT "${CMAKE_CURRENT_SOURCE_DIR}/vendor/cache"
+  OFFLINE OFF TIMEOUT 300)
+```
+
+`DEFAULTS` 只补充当前目录树尚未提供的默认字段。后代继承，兄弟目录互不影响。
+不带 `DEFAULTS` 的配置对整个构建生效。每个字段依次采用单次调用参数、命令行、全局配置、
+目录默认值、入口内置值。底层 `caors_cache_source` 仍要求三个字段都有明确值。
+
+| 命令行参数 | 对应字段 |
+| --- | --- |
+| `-DCAORS_BUILD_CACHE_DIR=/absolute/path` | `ROOT` |
+| `-DCAORS_BUILD_OFFLINE=ON` | `OFFLINE` |
+| `-DCAORS_BUILD_LOCK_TIMEOUT=0` | `TIMEOUT` |
+
+`CAORS_BUILD_OFFLINE=ON` 是强制禁网约束，单次调用的 `OFFLINE OFF` 也不能解除。
+此限制只约束本工具获取依赖源码的操作。它不控制上游工程自己的网络访问。
+
+## 父工程统一缓存策略
+
+加载 CaorsBuild 后，在使用依赖和进入子目录之前配置一次。以下示例假定宿主已提供 libuv 的来源和摘要。
+
+```cmake
+caors_configure_dependencies(
+  ROOT "${CMAKE_SOURCE_DIR}/vendor/cache"
+  OFFLINE ON
+  TIMEOUT 300)
+
+caors_declare_dependency(libuv VERSION 1.52.1
+  URL "${libuv_url}" SHA256 "${libuv_sha256}")
+
+# 子目录中无需重复指定缓存选项
+caors_add_dependency(libuv OPTIONS LIBUV_BUILD_SHARED OFF LIBUV_BUILD_TESTS OFF)
+# 仅本次取源码不等待锁，仍使用全局缓存和离线策略
+caors_cache_source(src NAME libuv MARKER CMakeLists.txt TIMEOUT 0)
+```
+
+- 设置保存在本次 CMake 配置的全局属性中。子目录和同一构建中的其他目录均可使用。
+  重复配置只更新给出的字段，对后续调用生效。配置本身不写宿主的 CMake 缓存、不建目录、不下载。
+  独立运行的 CMake 进程须各自配置。
+- `ROOT` 为绝对路径，`OFFLINE` 为布尔值，`TIMEOUT` 为等待缓存锁的非负整数秒数。
+  `OFFLINE ON` 要求预填缓存，缺失时直接失败。它只控制 CAORS 的源码获取，无法限制第三方工程自己的网络访问。
+- 参数优先级见[子工程默认值和命令行选项](#子工程默认值和命令行选项)。
+  已加入的同名目标仍按[版本规则](#父子工程统一版本)复用。
+
+## 父子工程统一版本
+
+在顶层加载 CaorsBuild 后、进入子目录前，按依赖名称声明本次配置使用的版本。
+名称区分大小写。下面的示例用变量表示宿主已固定的地址和小写 SHA-256。
+
+```cmake
+find_package(CaorsBuild CONFIG REQUIRED)
+caors_declare_dependency(example
+  VERSION 2.1.0 URL "${parent_url}" SHA256 "${parent_sha256}")
+add_subdirectory(child)
+```
+
+声明只记录来源，不下载或构建。子工程可提供独立构建时的默认来源，并声明兼容范围。
+
+```cmake
+caors_declare_dependency(example DEFAULTS
+  VERSION 2.0.0 VERSION_RANGE "2.0...<3.0"
+  URL "${child_url}" SHA256 "${child_sha256}")
+caors_add_dependency(example
+  OPTIONS EXAMPLE_TESTS OFF)
+caors_resolve_dependency(example PREFIX chosen)
+message(STATUS "example ${chosen_VERSION} from ${chosen_URL} (${chosen_SHA256})")
+```
+
+独立构建选 2.0.0。嵌入上述父工程选 2.1.0，归档地址和摘要一同切换。
+只依赖父工程时，可省略默认版本、地址和摘要。若不需要子工程目标，也可仅取源码。
+
+```cmake
+caors_cache_source(src NAME example VERSION_RANGE "2.0...<3.0"
+  ROOT "${cache_root}" OFFLINE ON TIMEOUT 30 MARKER include/example.h)
+```
+
+- 普通精确声明锁定全局来源。`DEFAULTS` 或带 `VERSION_RANGE` 的声明仅在目录树内提供默认来源，
+  先检查自身语法和摘要，实际解析时才与全局锁定版本比对。未启用的工具不会锁定版本。
+  精确默认值可写成 `caors_declare_dependency(example DEFAULTS VERSION 2.0 URL ... SHA256 ...)`。
+- `caors_resolve_dependency`、`caors_cache_source`、`caors_add_dependency` 使用同一选择规则。
+  首次全局锁定或带版本的解析固定来源，直至本次 CMake 配置结束。没有可用来源时需提供 URL 和 SHA256。
+- 版本由一至四段数字组成。单独指定 `VERSION` 默认精确匹配，可显式写 `EXACT`。
+  `VERSION_RANGE` 与 `EXACT` 互斥。`2.0...2.1` 包含两端，`2.0...<2.1` 不含上限。
+  默认版本与选中版本都须满足范围。范围不能用来自动搜索或下载最高版本。
+- 同版本不同摘要、版本不兼容或尝试改锁均在配置时失败。相同内容保留首次选定的地址。
+  离线策略、缓存根、锁超时与构建选项由使用方指定。
+- 未参与版本声明的旧缓存调用仍按摘要独立缓存。一旦有锁定来源，未提供版本的显式摘要也必须与其匹配。
+  仅对使用这些函数的源码请求生效。既有外部目标与已编译安装包仍需各自校验兼容性。
+
+## 引入 CMake 子工程
+
+宿主已启用第三方库所需语言，且归档的唯一顶层目录含有 `CMakeLists.txt` 时，可用
+`caors_add_dependency`。下面假定宿主已固定 libuv 的下载地址和小写 SHA-256，且已创建 `app`。
+
+```cmake
+find_package(CaorsBuild CONFIG REQUIRED)
+caors_add_dependency(libuv
+  URL "${libuv_url}" SHA256 "${libuv_sha256}"
+  ROOT "${PROJECT_SOURCE_DIR}/vendor/cache" OFFLINE OFF TIMEOUT 300
+  OPTIONS LIBUV_BUILD_SHARED OFF LIBUV_BUILD_TESTS OFF LIBUV_BUILD_BENCH OFF)
+target_link_libraries(app PRIVATE uv_a)
+```
+
+- 仅名称、`URL`、`SHA256` 必填。名称使用字母、数字、下划线或连字符。
+  默认缓存根为 `${CMAKE_BINARY_DIR}/_deps/caors-cache`，允许下载，锁等待 300 秒。
+  传入绝对 `ROOT` 可跨构建目录复用源码。离线构建显式传 `OFFLINE ON` 并预填缓存。
+- 通过 `add_subdirectory(... EXCLUDE_FROM_ALL)` 引入上游目标，构建目录为首次调用处的
+  `${CMAKE_CURRENT_BINARY_DIR}/_deps/<名称>-build`。宿主负责链接上游目标和安排安装。
+- `OPTIONS` 按变量名、值成对传入。使用子工程普通变量并默认启用 CMP0077，封装本身不写宿主缓存。
+  选项名使用普通标识符，避开 CMake 参数变量、`CMAKE_` 与 `_caors_` 前缀和接口关键字。
+  上游显式改写缓存、强制覆盖选项或写入源码的项目需单独适配。
+- 同一次配置中，首次调用决定来源与构建目录。同名且摘要和显式选项相同的请求复用已有目标，
+  选项顺序无关。摘要或显式选项冲突会终止配置。调用方应统一从父工程指定影响构建的其他变量。
+- 仅需源码、需要自定义入口或手工组装目标时，继续使用 `caors_cache_source`。

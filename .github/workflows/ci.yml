@@ -1,0 +1,18 @@
+name: CMake
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build/test -G Ninja
+      - run: ctest --test-dir build/test --output-on-failure --no-tests=error
+      - run: cmake --install build/test --prefix build/tools
+      - run: cmake -S tests/cmake/toolchain_consumer -B build/probe -DCaorsBuild_DIR="${{ github.workspace }}/build/tools/lib/cmake/CaorsBuild" -DBUILD_SHARED_LIBS=OFF -DEXPECTED_LINKAGE=STATIC
+      - run: cmake --build build/probe --config Release
+      - run: ctest --test-dir build/probe -C Release --output-on-failure --no-tests=error
