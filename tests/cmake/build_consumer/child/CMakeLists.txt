@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 CAORS contributors
 
+caors_configure_dependencies(DEFAULTS ROOT "${CMAKE_CURRENT_BINARY_DIR}/ignored" OFFLINE OFF)
 set(expected 2.0)
 set(location invalid://child)
 set(fallback "${sha}")

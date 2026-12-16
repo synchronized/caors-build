@@ -66,6 +66,27 @@ caors_cache_source(dependency_source
 缓存命中时核对完成标记和入口文件。严格验收如需重新解包，应另选干净缓存根并提供已校验的归档。
 可参考[独立消费测试](tests/cmake/build_consumer/CMakeLists.txt)。
 
+## 子工程默认值和命令行选项
+
+```cmake
+caors_configure_dependencies(DEFAULTS
+  ROOT "${CMAKE_CURRENT_SOURCE_DIR}/vendor/cache"
+  OFFLINE OFF TIMEOUT 300)
+```
+
+`DEFAULTS` 只补充当前目录树尚未提供的默认字段。后代继承，兄弟目录互不影响。
+不带 `DEFAULTS` 的配置对整个构建生效。每个字段依次采用单次调用参数、命令行、全局配置、
+目录默认值、入口内置值。底层 `caors_cache_source` 仍要求三个字段都有明确值。
+
+| 命令行参数 | 对应字段 |
+| --- | --- |
+| `-DCAORS_BUILD_CACHE_DIR=/absolute/path` | `ROOT` |
+| `-DCAORS_BUILD_OFFLINE=ON` | `OFFLINE` |
+| `-DCAORS_BUILD_LOCK_TIMEOUT=0` | `TIMEOUT` |
+
+`CAORS_BUILD_OFFLINE=ON` 是强制禁网约束，单次调用的 `OFFLINE OFF` 也不能解除。
+此限制只约束本工具获取依赖源码的操作。它不控制上游工程自己的网络访问。
+
 ## 父工程统一缓存策略
 
 加载 CaorsBuild 后，在使用依赖和进入子目录之前配置一次。以下示例假定宿主已提供 libuv 的来源和摘要。
@@ -90,9 +111,9 @@ caors_cache_source(src NAME libuv MARKER CMakeLists.txt TIMEOUT 0)
   独立运行的 CMake 进程须各自配置。
 - `ROOT` 为绝对路径，`OFFLINE` 为布尔值，`TIMEOUT` 为等待缓存锁的非负整数秒数。
   `OFFLINE ON` 要求预填缓存，缺失时直接失败。它只控制 CAORS 的源码获取，无法限制第三方工程自己的网络访问。
-- 两个通用入口逐项优先使用调用参数，再读取全局值。`OFFLINE OFF` 和 `TIMEOUT 0` 均是有效覆盖。
-  未设置的字段在 `caors_add_dependency` 中沿用[默认值](#引入-cmake-子工程)，
-  在 `caors_cache_source` 中报错。已加入的同名目标仍按[版本规则](#父子工程统一版本)复用。
+- 参数优先级见[子工程默认值和命令行选项](#子工程默认值和命令行选项)。
+  已加入的同名目标仍按[版本规则](#父子工程统一版本)复用。
+
 ## 父子工程统一版本
 
 在顶层加载 CaorsBuild 后、进入子目录前，按依赖名称声明本次配置使用的版本。

@@ -39,9 +39,15 @@ add_test(NAME caors.cmake.installed_build_consumer
     "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE")
 set_tests_properties(caors.cmake.installed_build_consumer PROPERTIES FIXTURES_REQUIRED caors_build_only)
 
+add_test(NAME caors.cmake.cache_cli
+  COMMAND "${CMAKE_COMMAND}" "-DCAORS_BUILD_SOURCE=${PROJECT_SOURCE_DIR}"
+    "-DCAORS_BUILD_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli-cache"
+    -DCAORS_BUILD_OFFLINE=ON -DCAORS_BUILD_LOCK_TIMEOUT=0
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/check_cli.cmake")
+
 foreach(case IN ITEMS web_shared unknown_target mixed_sources
                       dependency_sha dependency_options dependency_odd dependency_duplicate
-                      policy_relative policy_boolean policy_timeout policy_empty policy_offline policy_raw
+                      policy_defaults_only policy_relative policy_boolean policy_timeout policy_empty policy_offline policy_raw
                       range_upper range_lower version_exact version_digest version_late version_missing)
   add_test(NAME caors.cmake.reject_${case}
     COMMAND "${CMAKE_COMMAND}"

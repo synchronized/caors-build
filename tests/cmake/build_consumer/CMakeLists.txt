@@ -85,6 +85,11 @@ elseif(CASE STREQUAL "dependency_duplicate")
     OPTIONS DEMO_TESTS OFF DEMO_TESTS ON)
 endif()
 
+# 同一源码目录以两个二进制目录嵌入，目录缺省值不能跨兄弟工程泄漏。
+foreach(scope IN ITEMS left right)
+  add_subdirectory(defaults "${scope}")
+endforeach()
+
 # 分次配置不丢失旧字段。局部开启下载只读取本机归档，不改变后续子工程的离线策略。
 caors_configure_dependencies(ROOT "${root}" OFFLINE ON)
 caors_configure_dependencies(TIMEOUT 0)
