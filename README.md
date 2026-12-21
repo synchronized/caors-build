@@ -46,7 +46,7 @@ caors_add_dependency(caors OPTIONS CAORS_BUILD_TESTING OFF CAORS_BUILD_EXAMPLES 
 
 宿主应启用被引入工程需要的语言。需要安装子工程时，使用 `caors_cache_source` 后自行调用
 `add_subdirectory`，因为 `caors_add_dependency` 默认使用 `EXCLUDE_FROM_ALL`。
-只有归档中唯一根目录下的源码会被使用。锁定依赖必须来自可信来源，解压后的共享目录按只读使用。
+`caors_add_dependency` 要求归档只有一个顶层目录。锁定依赖必须来自可信来源，解压后的共享目录按只读使用。
 
 ## 独立构建模块
 
@@ -64,6 +64,24 @@ caors_cache_source(dependency_source
 例如下游工程可按 `NAME Catch2` 选择版本，使用 `CACHE_NAME catch2` 复用已有小写归档。
 
 缓存命中时核对完成标记和入口文件。严格验收如需重新解包，应另选干净缓存根并提供已校验的归档。
+
+`caors_cache_source` 的 `LAYOUT` 控制返回目录，`MARKER` 始终相对返回目录指定，且必须指向文件。
+
+| 布局 | 返回内容 | 缓存路径（相对 ROOT） |
+|---|---|---|
+| `SINGLE_ROOT`（默认） | 去掉唯一的顶层目录，存在其他顶层条目时报错 | `sources/<name>/<sha256>` |
+| `AS_IS` | 保留全部顶层目录和文件，即使只有一个目录也不去掉 | `unpacked/<name>/<sha256>` |
+
+两种布局共用归档和锁。URL 路径以 `.zip` 结尾时，新归档写入
+`archives/<name>-<sha256>.zip`，其余沿用 `.tar.gz` 后缀。首选文件不存在时也会查找另一种后缀。
+解包时由 CMake 按内容识别格式。预先声明依赖并配置缓存后，可直接获取多目录 SDK。
+
+```cmake
+caors_cache_source(sdk_root NAME example-sdk LAYOUT AS_IS MARKER include/example.h)
+```
+
+选择宿主工具包时，使用 `caors_detect_platform(PREFIX target)` 返回的
+`target_HOST_SYSTEM` 和 `target_HOST_ARCH`。交叉编译时目标平台可能与宿主不同。
 可参考[独立消费测试](tests/cmake/build_consumer/CMakeLists.txt)。
 
 ## 子工程默认值和命令行选项
