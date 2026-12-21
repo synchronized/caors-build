@@ -14,7 +14,9 @@ endif()
 foreach(lang IN ITEMS C CXX)
   caors_detect_compiler(PREFIX detected LANGUAGE ${lang})
   if(NOT detected_ID STREQUAL CMAKE_${lang}_COMPILER_ID OR
-     NOT detected_VERSION STREQUAL CMAKE_${lang}_COMPILER_VERSION)
+     NOT detected_VERSION STREQUAL CMAKE_${lang}_COMPILER_VERSION OR
+     NOT DEFINED detected_SIMULATE_ID OR
+     NOT "${detected_SIMULATE_ID}" STREQUAL "${CMAKE_${lang}_SIMULATE_ID}")
     message(FATAL_ERROR "${lang} 工具链探测不一致")
   endif()
 endforeach()

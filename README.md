@@ -23,7 +23,9 @@ caors_resolve_linkage(OUT_VAR mode REQUEST AUTO)
 ```
 
 平台输出为 `target_SYSTEM`、`target_ARCH`、`target_HOST_SYSTEM` 和 `target_HOST_ARCH`。
-编译器输出为 `compiler_ID`、`compiler_VERSION` 和 `compiler_FRONTEND_VARIANT`。
+编译器输出为 `compiler_ID`、`compiler_VERSION`、`compiler_FRONTEND_VARIANT` 和 `compiler_SIMULATE_ID`。
+`FRONTEND_VARIANT` 表示命令行风格，`SIMULATE_ID` 表示 CMake 检测到的模拟编译器 ABI，未检测到时为空。
+例如，面向 MSVC ABI 的 Clang 可以同时返回 `FRONTEND_VARIANT=GNU` 和 `SIMULATE_ID=MSVC`。
 [工具链测试](tests/cmake/toolchain_consumer/CMakeLists.txt)演示目标警告和插桩。
 测试属性助手通过 `include("${CaorsBuild_DIR}/caors_testing.cmake")` 按需加载。
 

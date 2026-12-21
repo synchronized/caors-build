@@ -24,6 +24,25 @@ if(TARGET caors::caors OR CMAKE_CXX_COMPILER_LOADED OR DEFINED CAORS_PROJECT_VER
   message(FATAL_ERROR "构建模块不应加载 Runtime、编译器或工程版本变量")
 endif()
 
+# 模拟不同语言的探测结果，复用前缀时不能沿用上一次的 ABI。
+function(check_simulate_id)
+  set(CMAKE_C_COMPILER_LOADED TRUE)
+  set(CMAKE_C_COMPILER_ID Clang)
+  set(CMAKE_C_COMPILER_FRONTEND_VARIANT GNU)
+  set(CMAKE_C_SIMULATE_ID MSVC)
+  set(CMAKE_CXX_COMPILER_LOADED TRUE)
+  unset(CMAKE_CXX_SIMULATE_ID)
+  caors_detect_compiler(PREFIX probe LANGUAGE C)
+  if(NOT probe_FRONTEND_VARIANT STREQUAL "GNU" OR NOT probe_SIMULATE_ID STREQUAL "MSVC")
+    message(FATAL_ERROR "未区分命令行风格和模拟 ABI")
+  endif()
+  caors_detect_compiler(PREFIX probe LANGUAGE CXX)
+  if(NOT DEFINED probe_SIMULATE_ID OR NOT "${probe_SIMULATE_ID}" STREQUAL "")
+    message(FATAL_ERROR "未检测到模拟 ABI 时应返回空字符串")
+  endif()
+endfunction()
+check_simulate_id()
+
 # 独立宿主只通过参数选择缓存，在离线模式复用本地归档。
 set(root "${CMAKE_CURRENT_BINARY_DIR}/source-fixture")
 file(MAKE_DIRECTORY "${root}/input/pkg" "${root}/archives")

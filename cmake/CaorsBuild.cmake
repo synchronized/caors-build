@@ -109,6 +109,7 @@ function(caors_detect_compiler)
   foreach(key IN ITEMS ID VERSION FRONTEND_VARIANT)
     set(${arg_PREFIX}_${key} "${CMAKE_${arg_LANGUAGE}_COMPILER_${key}}" PARENT_SCOPE)
   endforeach()
+  set(${arg_PREFIX}_SIMULATE_ID "${CMAKE_${arg_LANGUAGE}_SIMULATE_ID}" PARENT_SCOPE)
 endfunction()
 
 # 显式请求优先。父项目设置 OFF 和没有设置是两种不同的选择。
