@@ -15,7 +15,7 @@ cmake --install build/test --prefix build/tools
 同一 CMake 配置中重复加载须使用同一来源和版本。
 
 ```cmake
-find_package(CaorsBuild 0.1 CONFIG REQUIRED)
+find_package(CaorsBuild 0.2 CONFIG REQUIRED)
 caors_detect_platform(PREFIX target)
 # 启用 CXX 后
 caors_detect_compiler(PREFIX compiler LANGUAGE CXX)
@@ -28,6 +28,37 @@ caors_resolve_linkage(OUT_VAR mode REQUEST AUTO)
 例如，面向 MSVC ABI 的 Clang 可以同时返回 `FRONTEND_VARIANT=GNU` 和 `SIMULATE_ID=MSVC`。
 [工具链测试](tests/cmake/toolchain_consumer/CMakeLists.txt)演示目标警告和插桩。
 测试属性助手通过 `include("${CaorsBuild_DIR}/caors_testing.cmake")` 按需加载。
+
+## IDE 目标目录（0.2 起）
+
+从 0.1 迁移时更新 `find_package` 的次版本要求、锁定版本和归档摘要。安装包使用
+`SameMinorVersion`。宿主决定是否设置全局 `USE_FOLDERS`，工具不会更改该开关。
+
+```cmake
+# 父工程已声明依赖来源
+caors_add_dependency(caors FOLDER Dependencies/Caors)
+caors_add_subdirectory(external/vendor FOLDER ThirdParty/Vendor FOLDER_SCOPE ROOT)
+
+# 子工程在定义目标的目录中调用
+caors_set_target_folder(runtime Runtime)
+caors_set_target_folder(memory_tests Tests/Memory)
+caors_check_target_folders(TARGETS runtime memory_tests MODE ERROR)
+```
+
+独立构建的 `Runtime` 嵌入后为 `Dependencies/Caors/Runtime`。普通 `add_subdirectory`
+继承前缀。两个引入接口均支持 `FOLDER <路径> [FOLDER_SCOPE RELATIVE|ROOT]`。
+默认逐层追加，`ROOT` 从解决方案根开始，和缓存参数 `ROOT <绝对路径>` 独立。
+目录名称由调用方决定，用 / 分层，不接受绝对路径或 . 和 .. 路径段。
+`caors_add_subdirectory(source FOLDER ... [BINARY_DIR dir] [EXCLUDE_FROM_ALL])`
+用于新增前缀，源码树外的目录需指定构建目录。它在函数内调用子工程，子工程通过
+`PARENT_SCOPE` 返回的普通变量不会传到宿主。需要原生变量传播时沿用原生命令。
+
+显式分组隔离宿主的 `CMAKE_FOLDER`。子树配置返回时，未接入的目标自动归入前缀，
+保留第三方自身的默认或显式目录。已处理的嵌套目标、导入目标和别名跳过。
+目录只影响 IDE 展示，纯接口库、被排除且未引用的工程可能不出现在解决方案中。
+不传 `FOLDER` 的依赖保持原有引入方式。复用时首次引入决定归属，后续显式请求不同
+完整前缀会告警。SHA256 与 OPTIONS 的冲突检查不变。
+漏分组检查只读取给定目标当时的属性，默认 `MODE WARNING`，可设为 `ERROR`。
 
 ## 首次构建
 

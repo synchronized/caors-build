@@ -15,6 +15,7 @@ function(_caors_check_build_origin)
 endfunction()
 _caors_check_build_origin()
 include("${CMAKE_CURRENT_LIST_DIR}/caors_dependency_cache.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/caors_folders.cmake")
 
 # 供独立项目和需要随 SDK 分发构建模块的宿主使用。
 function(caors_install_build destination)
@@ -26,6 +27,7 @@ function(caors_install_build destination)
   install(FILES
     "${modules}/CaorsBuildConfig.cmake" "${modules}/CaorsBuild.cmake"
     "${modules}/caors_build_version.cmake" "${modules}/caors_testing.cmake"
+    "${modules}/caors_folders.cmake"
     "${modules}/caors_dependency_cache.cmake" "${modules}/caors_dependency_resolution.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/CaorsBuildConfigVersion.cmake"
     DESTINATION "${destination}" COMPONENT CaorsBuild)
@@ -33,8 +35,21 @@ endfunction()
 
 # 将带根 CMakeLists.txt 的锁定源码作为子工程引入。OPTIONS 为普通变量名和值的配对。
 function(caors_add_dependency _caors_name)
+  # ROOT 同时是缓存根关键字，仅在 FOLDER_SCOPE 后转义，保留 PARSE_ARGV 的列表语义。
+  set(_caors_i 1)
+  while(_caors_i LESS ARGC)
+    if("${ARGV${_caors_i}}" STREQUAL "FOLDER_SCOPE")
+      math(EXPR _caors_i "${_caors_i}+1")
+      if(_caors_i GREATER_EQUAL ARGC OR NOT "${ARGV${_caors_i}}" MATCHES "^(ROOT|RELATIVE)$")
+        message(FATAL_ERROR "FOLDER_SCOPE 需要 ROOT 或 RELATIVE")
+      endif()
+      set(ARGV${_caors_i} "scope_${ARGV${_caors_i}}")
+    endif()
+    math(EXPR _caors_i "${_caors_i}+1")
+  endwhile()
   cmake_parse_arguments(PARSE_ARGV 1 dep "EXACT"
-    "VERSION;VERSION_RANGE;URL;SHA256;ROOT;OFFLINE;TIMEOUT" "OPTIONS")
+    "VERSION;VERSION_RANGE;URL;SHA256;ROOT;OFFLINE;TIMEOUT;FOLDER;FOLDER_SCOPE" "OPTIONS")
+  string(REGEX REPLACE "^scope_" "" _caors_scope "${dep_FOLDER_SCOPE}")
   if(DEFINED dep_UNPARSED_ARGUMENTS OR DEFINED dep_KEYWORDS_MISSING_VALUES)
     message(FATAL_ERROR "caors_add_dependency 参数无效或缺值")
   endif()
@@ -63,10 +78,21 @@ function(caors_add_dependency _caors_name)
   list(SORT _caors_pairs)
   string(SHA256 _caors_signature "${dep_SHA256};${_caors_pairs}")
   set(_caors_property_name "CAORS_BUILD_DEPENDENCY_${_caors_name}")
+  _caors_folder_path(_caors_path "${dep_FOLDER}" "${_caors_scope}")
+  set(_caors_grouped FALSE)
+  if(DEFINED dep_FOLDER)
+    set(_caors_grouped TRUE)
+  elseif("${_caors_path}" STREQUAL "")
+    set(_caors_path "${CMAKE_FOLDER}")
+  endif()
   get_property(_caors_previous GLOBAL PROPERTY "${_caors_property_name}")
   if(_caors_previous)
     if(NOT _caors_previous STREQUAL _caors_signature)
       message(FATAL_ERROR "${_caors_name}: caors_add_dependency 同名依赖的 SHA256 或 OPTIONS 冲突")
+    endif()
+    get_property(_caors_first GLOBAL PROPERTY "CAORS_BUILD_FOLDER_${_caors_name}")
+    if(_caors_grouped AND NOT "${_caors_first}" STREQUAL "${_caors_path}")
+      message(WARNING "${_caors_name}: 保留首次 FOLDER '${_caors_first}'，忽略 '${_caors_path}'")
     endif()
     return()
   endif()
@@ -75,13 +101,18 @@ function(caors_add_dependency _caors_name)
     URL "${dep_URL}" SHA256 "${dep_SHA256}"
     MARKER CMakeLists.txt ROOT "${dep_ROOT}" OFFLINE "${dep_OFFLINE}" TIMEOUT "${dep_TIMEOUT}")
   set_property(GLOBAL PROPERTY "${_caors_property_name}" "${_caors_signature}")
+  set_property(GLOBAL PROPERTY "CAORS_BUILD_FOLDER_${_caors_name}" "${_caors_path}")
   # 最后才设置普通变量，保留宿主的值和缓存。旧项目的 option() 默认遵循 CMP0077。
   set(_caors_binary "${CMAKE_CURRENT_BINARY_DIR}/_deps/${_caors_name}-build")
   set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
   foreach(_caors_key IN LISTS _caors_keys)
     set(${_caors_key} "${_caors_option_${_caors_key}}")
   endforeach()
-  add_subdirectory("${_caors_source}" "${_caors_binary}" EXCLUDE_FROM_ALL)
+  if(_caors_grouped)
+    _caors_add_grouped("${_caors_source}" "${_caors_binary}" "${_caors_path}" EXCLUDE_FROM_ALL)
+  else()
+    add_subdirectory("${_caors_source}" "${_caors_binary}" EXCLUDE_FROM_ALL)
+  endif()
 endfunction()
 
 # 输出目标与宿主平台，保留苹果多架构列表。
