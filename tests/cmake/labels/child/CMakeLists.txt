@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 CAORS contributors
+
+project(${child} LANGUAGES NONE)
+set_property(DIRECTORY APPEND PROPERTY LABELS from_directory)
+add_executable(${child}_probe IMPORTED)
+set_target_properties(${child}_probe PROPERTIES IMPORTED_LOCATION "${CMAKE_COMMAND}" FOLDER Tests)
+foreach(topic IN ITEMS memory pair)
+  add_test(NAME ${child}.${topic} COMMAND ${child}_probe -E true)
+endforeach()
+set_property(TEST ${child}.memory APPEND PROPERTY LABELS custom caors)
+if(CLASSIFY)
+  caors_configure_test(${child}.memory MODULES memory TYPE unit RISKS concurrency LABELS custom)
+  caors_configure_test(${child}.memory TYPE unit RISKS concurrency allocation)
+  caors_configure_test(${child}.pair MODULES events async TYPE integration RISKS lifetime)
+  get_property(labels TEST ${child}.memory PROPERTY LABELS)
+  set(unique "${labels}")
+  list(REMOVE_DUPLICATES unique)
+  get_target_property(folder ${child}_probe FOLDER)
+  if(NOT folder STREQUAL "Tests" OR NOT unique STREQUAL labels OR NOT "custom" IN_LIST labels)
+    message(FATAL_ERROR "重复标签、原标签丢失或目标目录被修改：${labels}")
+  endif()
+endif()

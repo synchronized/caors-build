@@ -60,6 +60,39 @@ caors_check_target_folders(TARGETS runtime memory_tests MODE ERROR)
 完整前缀会告警。SHA256 与 OPTIONS 的冲突检查不变。
 漏分组检查只读取给定目标当时的属性，默认 `MODE WARNING`，可设为 `ERROR`。
 
+## CTest 标签（0.2 起）
+
+宿主负责开启测试、发现和注册。在注册测试的同一目录调用设置函数。源码消费时
+直接加载源码中的 `cmake/caors_testing.cmake`，安装后可按下例加载。
+
+```cmake
+include("${CaorsBuild_DIR}/caors_testing.cmake")
+caors_configure_test(caors.integration.events_async
+  PROJECT caors MODULES events async TYPE integration
+  RISKS concurrency lifetime TIMEOUT 30 LABELS nightly)
+caors_configure_test(caors.integration.events_async RISKS allocation)
+```
+
+分类参数放在 `LABELS` 前。只传旧参数时不自动分类，旧 `LABELS` 中的
+`PROJECT`、`MODULES`、`TYPE` 和 `RISKS` 仍按普通标签处理。
+首次分类默认采用当前 `PROJECT_NAME`，独立消费工程可显式指定所属工程。
+类型可选 `unit`、`integration`、`consumer`、`contract` 之一。
+同一测试后续调用沿用工程和类型，显式冲突报错。模块和风险可多次追加，按值去重。
+推荐风险包括 `allocation`、`lifetime`、`abi`、`concurrency`，可自行扩展。
+按需传入 `TIMEOUT` 和 `WORKING_DIRECTORY`，分类不会移动目标或改变其他测试。
+
+每个分类值同时生成原始标签和带维度的标签。分类测试为工具保留
+`project.`、`module.`、`type.`、`risk.` 前缀。原始标签可能重名，
+例如 Gneiss 测试也可能有 `caors` 标签，按工程筛选推荐用 `project.caors`。
+多次 `-L` 取交集，单个正则可用 | 取并集，CTest 仍会自动加入所需夹具。
+
+```sh
+ctest -L '^concurrency$' --no-tests=error
+ctest -L '^project[.]caors$' -L '^module[.]memory$' --no-tests=error
+ctest -L '^events$' -L '^async$' --no-tests=error
+ctest -L '^(memory|containers)$' --no-tests=error
+```
+
 ## 首次构建
 
 父工程先用 CMake 自带的 FetchContent 获取本工具。下例的 URL 和 SHA-256 来自宿主固定的源码清单。

@@ -39,6 +39,18 @@ add_test(NAME caors.cmake.installed_build_consumer
     "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE")
 set_tests_properties(caors.cmake.installed_build_consumer PROPERTIES FIXTURES_REQUIRED caors_build_only)
 
+foreach(mode IN ITEMS source installed)
+  set(origin "-DCAORS_BUILD_SOURCE=${PROJECT_SOURCE_DIR}")
+  if(mode STREQUAL "installed")
+    set(origin "-DCaorsBuild_DIR=${build_prefix}/${CAORS_BUILD_INSTALL_LIBDIR}/cmake/CaorsBuild")
+  endif()
+  add_test(NAME caors.cmake.labels_${mode}
+    COMMAND "${CMAKE_COMMAND}" "-Dorigin=${origin}" "-Dgenerator=${CAORS_TEST_GENERATOR_ARGS}"
+      "-Dout=${CMAKE_CURRENT_BINARY_DIR}/labels_${mode}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_labels.cmake")
+  caors_configure_test(caors.cmake.labels_${mode} MODULES cmake TYPE contract TIMEOUT 90)
+endforeach()
+set_tests_properties(caors.cmake.labels_installed PROPERTIES FIXTURES_REQUIRED caors_build_only)
+
 add_test(NAME caors.cmake.cache_cli
   COMMAND "${CMAKE_COMMAND}" "-DCAORS_BUILD_SOURCE=${PROJECT_SOURCE_DIR}"
     "-DCAORS_BUILD_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli-cache"
