@@ -114,6 +114,70 @@ caors_add_dependency(caors OPTIONS CAORS_BUILD_TESTING OFF CAORS_BUILD_EXAMPLES 
 `add_subdirectory`，因为 `caors_add_dependency` 默认使用 `EXCLUDE_FROM_ALL`。
 `caors_add_dependency` 要求归档只有一个顶层目录。锁定依赖必须来自可信来源，解压后的共享目录按只读使用。
 
+## 离线归档清单（0.2.1 起）
+
+从已有的 `caors_declare_dependency()` 声明导出 JSON。只需加载 CaorsBuild 和声明，
+不必先调用 `caors_cache_source()` 或启用编译器。也可在带
+`cmake_minimum_required(VERSION 3.23)` 的 `cmake -P` 脚本中使用。
+安装后可用 `find_package(CaorsBuild 0.2.1 CONFIG REQUIRED)`。
+
+```cmake
+# 在原声明里补充实际缓存名，已有的同名 CACHE_NAME 参数可保留。
+caors_declare_dependency(Catch2 DEFAULTS CACHE_NAME catch2
+  VERSION "${CAORS_CATCH2_VERSION}" VERSION_RANGE "${CAORS_CATCH2_VERSION_RANGE}"
+  URL "${CAORS_CATCH2_URL}" SHA256 "${CAORS_CATCH2_SHA256}")
+# 假设 glm 和 ctrack 也已声明，本例全部使用源码供应方式。
+set(required glm Catch2)
+if(CAORS_BUILD_BENCHMARKS)
+  list(APPEND required ctrack)
+endif()
+set(manifest "${CMAKE_CURRENT_BINARY_DIR}/dependencies.json")
+caors_export_dependency_manifest(OUTPUT "${manifest}" OUT_KEY key DEPENDENCIES ${required})
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/archive-key.txt" "${key}\n")
+```
+
+- `DEPENDENCIES` 按当前目录可见的声明和父工程锁定预览，只检查列出的依赖。
+  导出不会锁定尚未使用的默认版本。应在父工程声明完成后调用，由宿主选择实际需要的包。
+  缓存别名默认等于包名。显式别名必须一致，只有消费时才指定的别名无法提前推断。
+- 也可在配置结束前调用
+  `caors_export_dependency_manifest(OUTPUT "${manifest}" OUT_KEY key CONSUMED)`，
+  收集本次 CMake 进程中所有子工程的归档请求，包括命中源码缓存的请求。
+  两种模式互斥，`OUT_KEY` 可省略。共享内容键只写一条，消费模式保留首个来源。
+  跨多个缓存根时，清单表示要集中准备的并集。
+- 系统包、外部下载和 CaorsBuild 自身的自举不会自动被收集。离线机器应预装构建工具，
+  或用相同的自举锁定信息显式声明并列入 `DEPENDENCIES`。
+
+### 准备与核验
+
+在 CI 恢复归档缓存后执行下列步骤。准备和核验只需加载工具并读取清单，无需重复执行依赖声明。
+
+```cmake
+caors_prepare_archives(MANIFEST "${manifest}" ROOT "${cache_root}" TIMEOUT 300)
+caors_verify_archives(MANIFEST "${manifest}" ROOT "${cache_root}")
+```
+
+准备接口按内容键加锁，默认允许下载缺失项，损坏时失败并保留原件。
+支持 `OFFLINE ON`，遵守 `CAORS_BUILD_OFFLINE` 强制禁网。两者都可从缓存配置继承绝对
+`ROOT`。核验接口不写锁、不写缓存、不联网，按项报告 OK、MISSING 或 MISMATCH，
+汇总异常后返回失败。它检查清单所需的归档，忽略额外文件，不检查解包内容。
+
+离线交付只需清单和 `archives/` 中所需文件。另备自举工具和系统依赖，在干净缓存中
+以 `-DCAORS_BUILD_OFFLINE=ON` 配置，按需生成 `sources/` 或 `unpacked/`。
+源码已就绪时普通构建可以跳过归档，无法代替独立核验。不要分发 `locks/` 和 `staging/`。
+
+### 稳定缓存标识
+
+JSON schema 1 包含 `archive_key` 和 `archives` 数组，每项记录 `name`、`cache_name`、
+`version`、`url`、`sha256`、`archive`（首选文件名，仍接受已有另一后缀）。
+使用可信清单。集合标识校验不验证清单来源。URL 应为公开 HTTP(S) 或本地测试用
+`file:///` 地址，不能携带用户信息、查询参数或片段，空格应编码。跨机器交付避免本机 URL。
+
+按 `<cache_name>-<sha256>` 区分大小写排序去重。对首行 `caors-archives-v1`
+及后续每行 `<cache_name>|<sha256>` 求 SHA256，每行含末尾 LF，输出
+`caors-archives-v1-<摘要>`。CI 用此标识缓存 `archives/`，不要散列整个 JSON 或声明文件。
+注释、顺序、镜像、版本文字、未选项、解压布局和构建参数不影响标识。
+如需额外平台隔离，可在 CI 键前添加平台名。恢复旧归档集合后仍应准备并核验。
+
 ## 独立构建模块
 
 宿主可通过源码入口 `cmake/CaorsBuild.cmake` 或 `find_package(CaorsBuild CONFIG REQUIRED)`
