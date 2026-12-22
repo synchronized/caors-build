@@ -122,7 +122,7 @@ caors_add_dependency(caors OPTIONS CAORS_BUILD_TESTING OFF CAORS_BUILD_EXAMPLES 
 安装后可用 `find_package(CaorsBuild 0.2.1 CONFIG REQUIRED)`。
 
 ```cmake
-# 在原声明里补充实际缓存名，已有的同名 CACHE_NAME 参数可保留。
+# 在原声明里指定实际缓存名。消费时只传逻辑名称 Catch2。
 caors_declare_dependency(Catch2 DEFAULTS CACHE_NAME catch2
   VERSION "${CAORS_CATCH2_VERSION}" VERSION_RANGE "${CAORS_CATCH2_VERSION_RANGE}"
   URL "${CAORS_CATCH2_URL}" SHA256 "${CAORS_CATCH2_SHA256}")
@@ -138,7 +138,7 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/archive-key.txt" "${key}\n")
 
 - `DEPENDENCIES` 按当前目录可见的声明和父工程锁定预览，只检查列出的依赖。
   导出不会锁定尚未使用的默认版本。应在父工程声明完成后调用，由宿主选择实际需要的包。
-  缓存别名默认等于包名。显式别名必须一致，只有消费时才指定的别名无法提前推断。
+  缓存名由声明决定，默认与逻辑名称大小写完全一致。父工程与子工程应约定相同的缓存名。
 - 也可在配置结束前调用
   `caors_export_dependency_manifest(OUTPUT "${manifest}" OUT_KEY key CONSUMED)`，
   收集本次 CMake 进程中所有子工程的归档请求，包括命中源码缓存的请求。
@@ -190,8 +190,20 @@ caors_cache_source(dependency_source
   ROOT "${cache_root}" OFFLINE ON TIMEOUT 30)
 ```
 
-可选的 `CACHE_NAME` 仅改变缓存路径和锁使用的名称，默认与 `NAME` 相同。
-例如下游工程可按 `NAME Catch2` 选择版本，使用 `CACHE_NAME catch2` 复用已有小写归档。
+### 缓存名迁移（0.2.2 起）
+
+已声明依赖在消费时自动继承缓存名。若要复用已有的 `catch2-<sha256>.tar.gz`，
+将 `CACHE_NAME catch2` 移到上面的 `caors_declare_dependency(Catch2 ...)` 声明，
+保留逻辑包名和目标名的大小写。配置好缓存策略后直接调用
+
+```cmake
+caors_cache_source(catch_source NAME Catch2 MARKER extras/catch_amalgamated.cpp)
+```
+
+消费时重复相同的缓存名仍可用。若声明省略别名，单独在消费时把 `Catch2` 改成
+`catch2` 会在访问缓存前报错，即使文件系统忽略大小写。目录默认声明首次选源时，
+缓存名与版本一起锁定。未经过声明、直接提供 URL 和 SHA256 的底层调用仍可指定
+`CACHE_NAME`。缓存文件格式和集合标识算法保持不变。
 
 缓存命中时核对完成标记和入口文件。严格验收如需重新解包，应另选干净缓存根并提供已校验的归档。
 
