@@ -4,7 +4,7 @@
 cmake_minimum_required(VERSION 3.23)
 project(manifest_consumer LANGUAGES NONE)
 if(mode STREQUAL "installed")
-  find_package(CaorsBuild 0.2.2 EXACT CONFIG REQUIRED PATHS "${modules}" NO_DEFAULT_PATH)
+  find_package(CaorsBuild 0.3.0 EXACT CONFIG REQUIRED PATHS "${modules}" NO_DEFAULT_PATH)
 else()
   include("${modules}/CaorsBuild.cmake")
 endif()

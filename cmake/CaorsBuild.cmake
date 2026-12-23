@@ -16,6 +16,7 @@ endfunction()
 _caors_check_build_origin()
 include("${CMAKE_CURRENT_LIST_DIR}/caors_dependency_cache.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/caors_dependency_manifest.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/caors_cache_maintenance.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/caors_folders.cmake")
 
 # 供独立项目和需要随 SDK 分发构建模块的宿主使用。
@@ -31,6 +32,7 @@ function(caors_install_build destination)
     "${modules}/caors_folders.cmake"
     "${modules}/caors_dependency_cache.cmake" "${modules}/caors_dependency_resolution.cmake"
     "${modules}/caors_dependency_manifest.cmake"
+    "${modules}/caors_cache_maintenance.cmake" "${modules}/caors_cache_tool.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/CaorsBuildConfigVersion.cmake"
     DESTINATION "${destination}" COMPONENT CaorsBuild)
 endfunction()

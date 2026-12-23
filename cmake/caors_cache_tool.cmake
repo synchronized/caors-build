@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 CAORS contributors
+
+cmake_minimum_required(VERSION 3.23)
+include("${CMAKE_CURRENT_LIST_DIR}/caors_cache_maintenance.cmake")
+
+if(NOT DEFINED ACTION OR ACTION STREQUAL "STATUS")
+  caors_cache_status(ROOT "${ROOT}")
+elseif(ACTION STREQUAL "PRUNE")
+  if(NOT DEFINED TYPES)
+    set(TYPES STAGING)
+  endif()
+  if(NOT DEFINED MIN_AGE_DAYS)
+    set(MIN_AGE_DAYS 7)
+  endif()
+  set(mode DRY_RUN)
+  if(DEFINED APPLY AND NOT "${APPLY}" MATCHES "^(ON|OFF)$")
+    message(FATAL_ERROR "APPLY 仅支持 ON 或 OFF")
+  elseif(APPLY AND DRY_RUN)
+    message(FATAL_ERROR "DRY_RUN 与 APPLY 互斥")
+  elseif(APPLY)
+    set(mode APPLY)
+  endif()
+  _caors_cache_scan("${ROOT}" "${mode}" "${TYPES}" "${MANIFESTS}" "${MIN_AGE_DAYS}")
+else()
+  message(FATAL_ERROR "ACTION 仅支持 STATUS 或 PRUNE")
+endif()

@@ -51,7 +51,7 @@ set(url "file://${path}")
 set(worker "${CMAKE_COMMAND}" "-Dmodules=${modules}" "-Droot=${root}" "-Ddigest=${a}")
 function(reject action file pattern)
   execute_process(COMMAND ${worker} "-Dmanifest=${file}" "-Daction=${action}" ${ARGN}
-    -P "${CMAKE_CURRENT_LIST_FILE}" RESULT_VARIABLE status OUTPUT_VARIABLE log ERROR_VARIABLE errors)
+    -P "${CMAKE_CURRENT_LIST_FILE}" RESULT_VARIABLE status OUTPUT_VARIABLE log ERROR_VARIABLE errors ENCODING UTF-8)
   if(status EQUAL 0 OR NOT "${log}${errors}" MATCHES "${pattern}")
     message(FATAL_ERROR "${action} 未按预期拒绝：${log}${errors}")
   endif()

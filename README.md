@@ -15,7 +15,7 @@ cmake --install build/test --prefix build/tools
 同一 CMake 配置中重复加载须使用同一来源和版本。
 
 ```cmake
-find_package(CaorsBuild 0.2 CONFIG REQUIRED)
+find_package(CaorsBuild 0.3 CONFIG REQUIRED)
 caors_detect_platform(PREFIX target)
 # 启用 CXX 后
 caors_detect_compiler(PREFIX compiler LANGUAGE CXX)
@@ -31,7 +31,7 @@ caors_resolve_linkage(OUT_VAR mode REQUEST AUTO)
 
 ## IDE 目标目录（0.2 起）
 
-从 0.1 迁移时更新 `find_package` 的次版本要求、锁定版本和归档摘要。安装包使用
+从旧次版本迁移时更新 `find_package` 的次版本要求、锁定版本和归档摘要。安装包使用
 `SameMinorVersion`。宿主决定是否设置全局 `USE_FOLDERS`，工具不会更改该开关。
 
 ```cmake
@@ -119,7 +119,7 @@ caors_add_dependency(caors OPTIONS CAORS_BUILD_TESTING OFF CAORS_BUILD_EXAMPLES 
 从已有的 `caors_declare_dependency()` 声明导出 JSON。只需加载 CaorsBuild 和声明，
 不必先调用 `caors_cache_source()` 或启用编译器。也可在带
 `cmake_minimum_required(VERSION 3.23)` 的 `cmake -P` 脚本中使用。
-安装后可用 `find_package(CaorsBuild 0.2.1 CONFIG REQUIRED)`。
+安装后可用 `find_package(CaorsBuild 0.3 CONFIG REQUIRED)`。
 
 ```cmake
 # 在原声明里指定实际缓存名。消费时只传逻辑名称 Catch2。
@@ -177,6 +177,50 @@ JSON schema 1 包含 `archive_key` 和 `archives` 数组，每项记录 `name`�
 `caors-archives-v1-<摘要>`。CI 用此标识缓存 `archives/`，不要散列整个 JSON 或声明文件。
 注释、顺序、镜像、版本文字、未选项、解压布局和构建参数不影响标识。
 如需额外平台隔离，可在 CI 键前添加平台名。恢复旧归档集合后仍应准备并核验。
+
+## 缓存维护（0.3 起）
+
+不在配置、构建或安装时自动清理。在更新依赖后或定期维护时先查看候选列表。
+实际删除前停止共享此缓存的配置、编译和测试进程。内容锁只保护下载和解包期间，
+编译器读取源码时没有持锁。适用于可信、独占维护的本地目录。
+
+在 PowerShell 中从仓库根目录运行，安装后将工具路径换成安装包目录下的同名脚本。
+
+```powershell
+$tool = "cmake/caors_cache_tool.cmake"
+$cache = (Resolve-Path "vendor/cache").Path
+cmake "-DROOT=$cache" -DACTION=STATUS -P $tool
+
+# 默认仅预览至少 7 天未修改的 staging 条目
+cmake "-DROOT=$cache" -DACTION=PRUNE -P $tool
+
+# 传入要保留的多份清单，预览超过 30 天的解包缓存和归档
+$options = @("-DROOT=$cache", "-DACTION=PRUNE", "-DTYPES=SOURCES;ARCHIVES",
+  "-DMANIFESTS=build/debug.json;build/release.json", "-DMIN_AGE_DAYS=30")
+cmake @options -P $tool
+# 核对清单覆盖所有共用工程、分支、平台、可选依赖和自举包后，再单独执行
+# cmake @options -DAPPLY=ON -P $tool
+```
+
+在已加载 CaorsBuild 的维护脚本中也可以调用公共函数。
+
+```cmake
+caors_cache_status(ROOT "${cache_root}")
+caors_prune_cache(ROOT "${cache_root}" TYPES STAGING MIN_AGE_DAYS 7 DRY_RUN)
+caors_prune_cache(ROOT "${cache_root}" MANIFESTS "${debug}" "${release}"
+  TYPES SOURCES MIN_AGE_DAYS 30 DRY_RUN)
+```
+
+- `ROOT` 必须显式传入已存在的绝对目录。默认 `DRY_RUN`，替换为 `APPLY` 才执行。
+  `MIN_AGE_DAYS` 按条目和内部文件的最近修改时间计算，0 表示不保留整天的缓冲期。
+  修改时间无法说明最后使用时间，活跃依赖务必列入保留清单。
+- `STAGING` 只匹配能唯一关联到已有锁的临时目录，可单独清理。清理 `SOURCES`
+  或 `ARCHIVES` 必须提供合计非空的有效清单，按所有清单的并集保留，匹配时忽略大小写。
+  `SOURCES` 包括 `sources/` 和 `unpacked/` 中完成标记相符的条目。
+  `ARCHIVES` 只识别规范的摘要文件名，不会自动保护未列入清单的自举包。
+- 统计按可识别条目的逻辑字节数计，不代表磁盘实际释放空间。预览不获取写锁，
+  实际执行会尝试逐项加锁，忙时跳过。锁文件保留，未知项、异常源码、含链接条目不删除。
+  遇到非法根路径、链接形式的缓存分区或无效清单时拒绝操作。删除不可撤销。
 
 ## 独立构建模块
 

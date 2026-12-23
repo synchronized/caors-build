@@ -93,7 +93,7 @@ endif()
 execute_process(
   COMMAND "${CMAKE_COMMAND}" "-DCAORS_BUILD_SOURCE=${CAORS_BUILD_SOURCE}"
     "-DCASE=${CASE}" ${probe_args}
-  RESULT_VARIABLE status ERROR_VARIABLE diagnostic)
+  RESULT_VARIABLE status ERROR_VARIABLE diagnostic ENCODING UTF-8)
 if(status EQUAL 0 OR NOT diagnostic MATCHES "${${CASE}}")
   message(FATAL_ERROR "${CASE} 未产生预期诊断：${diagnostic}")
 endif()
