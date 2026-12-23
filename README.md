@@ -365,6 +365,43 @@ caors_cache_source(src NAME example VERSION_RANGE "2.0...<3.0"
 
 ## 引入 CMake 子工程
 
+### 选择依赖来源（0.3 起）
+
+`caors_add_dependency` 默认沿用锁定源码模式。使用新的参数时，将 `PROVIDER`、
+`TARGETS` 和 `SOURCE_DIR` 写在 `OPTIONS` 之前。无需引入 CPM.cmake。
+
+| PROVIDER | 选择顺序 |
+|---|---|
+| `SOURCE`（默认） | 使用声明的归档或调用中给出的 URL 和 SHA256 |
+| `AUTO` | 先复用全部已有目标，再查找配置包，未找到时回退到锁定源码 |
+| `PACKAGE` | 只通过 `find_package(... CONFIG)` 查找，缺失时报错 |
+| `LOCAL` | 直接引入 `SOURCE_DIR` 指向的可信源码，允许相对当前源码目录的路径 |
+
+```cmake
+# 已声明 Catch2 的版本、URL 和 SHA256
+caors_add_dependency(Catch2 PROVIDER AUTO
+  TARGETS Catch2::Catch2 Catch2::Catch2WithMain
+  FOLDER ThirdParty/Catch2 FOLDER_SCOPE ROOT
+  OPTIONS CATCH_BUILD_TESTING OFF)
+
+# 联合开发时显式选择本地检出
+caors_add_dependency(example PROVIDER LOCAL SOURCE_DIR ../example
+  TARGETS example::core FOLDER Dependencies/Example)
+```
+
+- `AUTO` 和 `PACKAGE` 必须提供 `TARGETS`，其余模式可选。列出的目标必须全部可见。
+  已有目标不完整或配置包缺少目标时直接报错，避免将不同来源混合。
+  宿主已通过 CPM 等方式创建目标时用 `AUTO`。导入目标遵循 CMake 的目录可见性。
+- 已声明来源时先执行原有版本解析，版本范围用于检查选定的锁定版本。
+  安装包按选定版本精确查找，已有目标由宿主提供 `<包名>_VERSION`，
+  本地工程读取其根目录的 `PROJECT_VERSION`。要求版本但无法核实会失败。
+  未声明时可用 `VERSION` 指定精确版本，但 `AUTO` 回退下载仍需锁定来源。
+- 同名依赖不能中途切换来源。`OPTIONS` 和 `FOLDER` 只作用于实际引入的源码子工程。
+  本地源码可修改，不做归档摘要校验。只有实际调用归档缓存的依赖会进入
+  `CONSUMED` 清单。离线开关限制 CaorsBuild 的下载，外部包和子工程的网络行为由宿主管理。
+
+### 使用锁定归档
+
 宿主已启用第三方库所需语言，且归档的唯一顶层目录含有 `CMakeLists.txt` 时，可用
 `caors_add_dependency`。下面假定宿主已固定 libuv 的下载地址和小写 SHA-256，且已创建 `app`。
 

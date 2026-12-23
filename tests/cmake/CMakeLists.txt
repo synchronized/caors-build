@@ -48,8 +48,13 @@ foreach(mode IN ITEMS source installed)
     COMMAND "${CMAKE_COMMAND}" "-Dorigin=${origin}" "-Dgenerator=${CAORS_TEST_GENERATOR_ARGS}"
       "-Dout=${CMAKE_CURRENT_BINARY_DIR}/labels_${mode}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_labels.cmake")
   caors_configure_test(caors.cmake.labels_${mode} MODULES cmake TYPE contract TIMEOUT 90)
+  add_test(NAME caors.cmake.providers_${mode}
+    COMMAND "${CMAKE_COMMAND}" "-Dorigin=${origin}" "-Dgenerator=${CAORS_TEST_GENERATOR_ARGS}"
+      "-Dout=${CMAKE_CURRENT_BINARY_DIR}/providers_${mode}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_providers.cmake")
+  caors_configure_test(caors.cmake.providers_${mode} MODULES cmake TYPE contract TIMEOUT 90)
 endforeach()
 set_tests_properties(caors.cmake.labels_installed PROPERTIES FIXTURES_REQUIRED caors_build_only)
+set_tests_properties(caors.cmake.providers_installed PROPERTIES FIXTURES_REQUIRED caors_build_only)
 
 foreach(mode IN ITEMS source installed)
   set(modules "${PROJECT_SOURCE_DIR}/cmake")
